@@ -1,0 +1,8 @@
+{
+  "name": "krikbuzz-live",
+  "private": true,
+  "scripts": {
+    "build": "npm install --prefix server && npm install --prefix client --include=dev && npm run build --prefix client",
+    "start": "node server/src/index.js"
+  }
+}
