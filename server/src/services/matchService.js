@@ -55,6 +55,133 @@ export async function ensureDemoMatch() {
   );
 }
 
+export async function ensureFixtureMatches() {
+  const fixtures = [
+    {
+      matchId: 'ind-eng-3rd-t20',
+      name: 'India vs England',
+      teamA: 'India',
+      teamB: 'England',
+      status: 'completed',
+      tournament: 'India Tour of England',
+      venue: 'The Oval, London',
+      result: 'India won by 18 runs',
+      runs: 247,
+      wickets: 4,
+      legalBalls: 120,
+      completedAt: new Date('2026-12-20T18:30:00Z'),
+    },
+    {
+      matchId: 'aus-nz-t20',
+      name: 'Australia vs New Zealand',
+      teamA: 'Australia',
+      teamB: 'New Zealand',
+      status: 'completed',
+      tournament: 'Australia vs New Zealand T20 Series',
+      venue: 'Sydney Cricket Ground',
+      result: 'Australia won by 6 wickets',
+      runs: 181,
+      wickets: 4,
+      legalBalls: 112,
+      completedAt: new Date('2026-12-22T14:00:00Z'),
+    },
+    {
+      matchId: 'ind-sa-t20',
+      name: 'India vs South Africa',
+      teamA: 'India',
+      teamB: 'South Africa',
+      status: 'upcoming',
+      tournament: 'India Tour of South Africa',
+      venue: 'Wankhede Stadium, Mumbai',
+      startTime: new Date('2026-12-28T19:30:00Z'),
+    },
+    {
+      matchId: 'aus-pak-t20',
+      name: 'Australia vs Pakistan',
+      teamA: 'Australia',
+      teamB: 'Pakistan',
+      status: 'upcoming',
+      tournament: 'Australia vs Pakistan T20 Series',
+      venue: 'Melbourne Cricket Ground',
+      startTime: new Date('2026-12-30T19:30:00Z'),
+    },
+  ];
+
+  for (const fixture of fixtures) {
+    await Match.findOneAndUpdate(
+      { matchId: fixture.matchId },
+      {
+        $setOnInsert: {
+          matchId: fixture.matchId,
+          name: fixture.name,
+          teamA: fixture.teamA,
+          teamB: fixture.teamB,
+          status: fixture.status,
+          tournament: fixture.tournament,
+          venue: fixture.venue,
+          startTime: fixture.startTime || null,
+          result: fixture.result || '',
+          innings: 1,
+          runs: fixture.runs || 0,
+          wickets: fixture.wickets || 0,
+          legalBalls: fixture.legalBalls || 0,
+          lastSeq: fixture.legalBalls || 0,
+        },
+      },
+      { upsert: true, returnDocument: 'after' }
+    );
+  }
+
+  for (const matchId of ['ind-eng-3rd-t20', 'aus-nz-t20']) {
+    const existing = await Ball.findOne({ matchId });
+    if (existing) continue;
+    const lineup = matchId === 'ind-eng-3rd-t20'
+      ? INDIA_LINEUP
+      : AUSTRALIA_LINEUP;
+    const opponentBowler = matchId === 'ind-eng-3rd-t20'
+      ? ['Jofra Archer', 'Mark Wood', 'Adil Rashid', 'Sam Curran']
+      : ['Trent Boult', 'Matt Henry', 'Mitchell Santner', 'Lockie Ferguson'];
+    const ballCount = matchId === 'ind-eng-3rd-t20' ? 120 : 112;
+    const deliveries = [];
+    let wicketCount = 0;
+    let batterIndex = 0;
+    let score = 0;
+    for (let i = 0; i < ballCount; i += 1) {
+      const wicket = i > 0 && i % 29 === 0 && wicketCount < 10;
+      if (wicket) wicketCount += 1;
+      const pattern = [1, 4, 0, 2, 6, 1, 0, 4, 2, 1, 6, 0];
+      const runs = wicket ? 0 : pattern[i % pattern.length];
+      score += runs;
+      deliveries.push({
+        matchId,
+        seq: i + 1,
+        innings: 1,
+        cycle: 1,
+        over: Math.floor(i / 6) + 1,
+        ball: (i % 6) + 1,
+        runs,
+        batterRuns: runs,
+        extraRuns: 0,
+        legalBall: true,
+        deliveryType: 'normal',
+        wicket,
+        dismissalType: wicket ? 'bowled' : null,
+        batter: lineup[batterIndex % lineup.length],
+        bowler: opponentBowler[Math.floor(i / 30) % opponentBowler.length],
+        commentary: wicket
+          ? `${lineup[batterIndex % lineup.length]} is bowled.`
+          : runs === 6
+            ? `${lineup[batterIndex % lineup.length]} launches the ball for six.`
+            : runs === 4
+              ? `${lineup[batterIndex % lineup.length]} finds the boundary.`
+              : `${lineup[batterIndex % lineup.length]} scores ${runs} run${runs === 1 ? '' : 's'}.`,
+      });
+      if (wicket) batterIndex += 1;
+    }
+    await Ball.insertMany(deliveries);
+  }
+}
+
 export function bucketForRuns(runs) {
   if (runs <= 5) return '0-5';
   if (runs <= 10) return '6-10';
@@ -252,6 +379,10 @@ export async function getMatchState(matchId) {
     teamA: match.teamA,
     teamB: match.teamB,
     status: match.status,
+    tournament: match.tournament,
+    venue: match.venue,
+    startTime: match.startTime,
+    result: match.result,
     innings: match.innings,
     partnershipRuns: match.partnershipRuns,
     partnershipBalls: match.partnershipBalls,

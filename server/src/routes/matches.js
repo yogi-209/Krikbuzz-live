@@ -5,7 +5,7 @@ import Prediction from '../models/Prediction.js';
 import Chat from '../models/Chat.js';
 import QuizAnswer from '../models/QuizAnswer.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
-import { ensureDemoMatch, getMatchState, deliverBall } from '../services/matchService.js';
+import { ensureDemoMatch, ensureFixtureMatches, getMatchState, deliverBall } from '../services/matchService.js';
 import { answerMatchQuestion, moderateChat } from '../services/aiService.js';
 
 const router = Router();
@@ -18,6 +18,7 @@ export function setFanoutHandler(handler) {
 
 router.get('/matches', async (req, res) => {
   await ensureDemoMatch();
+  await ensureFixtureMatches();
   const matches = await Match.find().sort({ updatedAt: -1 }).limit(20);
   res.json(await Promise.all(matches.map((match) => getMatchState(match.matchId))));
 });

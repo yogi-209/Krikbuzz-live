@@ -21,6 +21,7 @@ A mobile-first real-time cricket match centre built for the AccioJob Full Stack 
 - Predictions and live leaderboard
 - Moderated realtime fan chat
 - Grounded Ask the Match and AI commentary
+- Live, upcoming and completed match browser with fixture details
 
 ## Local setup
 

@@ -38,6 +38,7 @@ On reconnect, the server sends missed balls sorted by sequence and then switches
 - `Ball`: one persisted delivery and extras
 - `Prediction`: unique user/innings/over prediction
 - `Chat`: persisted fan messages
+- Fixture matches: live, upcoming or completed match records
 
 ## Authentication
 

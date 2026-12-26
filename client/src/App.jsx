@@ -110,6 +110,9 @@ export default function App() {
   const [error, setError] = useState('');
   const [predictionMessage, setPredictionMessage] = useState('');
   const [matchTab, setMatchTab] = useState('live');
+  const [selectedMatchId, setSelectedMatchId] = useState('demo');
+  const [matches, setMatches] = useState([]);
+  const [matchesLoading, setMatchesLoading] = useState(false);
   const [scorecardLoading, setScorecardLoading] = useState(false);
   const [scorecardError, setScorecardError] = useState('');
   const [ballEffect, setBallEffect] = useState(null);
@@ -123,7 +126,7 @@ export default function App() {
 
   const refresh = useCallback(async () => {
     try {
-      const data = await api('/api/matches/demo');
+      const data = await api(`/api/matches/${selectedMatchId}`);
       const normalized = {
         ...data,
         recentBalls: Array.isArray(data.recentBalls) ? data.recentBalls : [],
@@ -142,14 +145,19 @@ export default function App() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [selectedMatchId]);
 
   useEffect(() => {
     refresh();
-    api('/api/matches/demo/chat').then((messages) => setChat(Array.isArray(messages) ? messages : [])).catch(() => setChat([]));
-    api('/api/matches/demo/leaderboard').then((rows) => setLeaderboard(Array.isArray(rows) ? rows : [])).catch(() => setLeaderboard([]));
-    api('/api/matches/demo/quizzes').then((question) => setQuiz(question)).catch(() => setQuiz(null));
-  }, [refresh]);
+    setMatchesLoading(true);
+    api('/api/matches')
+      .then((rows) => setMatches(Array.isArray(rows) ? rows : []))
+      .catch(() => setMatches([]))
+      .finally(() => setMatchesLoading(false));
+    api(`/api/matches/${selectedMatchId}/chat`).then((messages) => setChat(Array.isArray(messages) ? messages : [])).catch(() => setChat([]));
+    api(`/api/matches/${selectedMatchId}/leaderboard`).then((rows) => setLeaderboard(Array.isArray(rows) ? rows : [])).catch(() => setLeaderboard([]));
+    if (selectedMatchId === 'demo') api('/api/matches/demo/quizzes').then((question) => setQuiz(question)).catch(() => setQuiz(null));
+  }, [refresh, selectedMatchId]);
 
   useEffect(() => {
     if (!match?.id) return;
@@ -161,7 +169,7 @@ export default function App() {
     const connect = () => {
       if (stopped) return;
       setSocketStatus(lastSeq.current ? 'reconnecting' : 'connecting');
-      socket = new WebSocket(`${protocol}//${location.host}/ws?matchId=demo&since=${lastSeq.current}`);
+      socket = new WebSocket(`${protocol}//${location.host}/ws?matchId=${encodeURIComponent(selectedMatchId)}&since=${lastSeq.current}`);
       socket.onopen = () => setSocketStatus('connected');
       socket.onclose = () => {
         if (stopped) return;
@@ -209,7 +217,7 @@ export default function App() {
       if (reconnectTimer) window.clearTimeout(reconnectTimer);
       if (socket) socket.close();
     };
-  }, [match?.id, refresh]);
+  }, [match?.id, refresh, selectedMatchId]);
 
   useEffect(() => {
     const interval = setInterval(refresh, 2500);
@@ -218,12 +226,13 @@ export default function App() {
 
   useEffect(() => {
     const interval = setInterval(() => {
+      if (selectedMatchId !== 'demo') return;
       api('/api/matches/demo/quizzes')
         .then((question) => setQuiz(question))
         .catch(() => setQuiz(null));
     }, 5000);
     return () => clearInterval(interval);
-  }, []);
+  }, [selectedMatchId]);
 
   const handleAuth = (data) => {
     localStorage.setItem('krikbuzz_token', data.token);
@@ -240,7 +249,7 @@ export default function App() {
     event.preventDefault();
     setChatMessage('');
     try {
-      await api('/api/matches/demo/chat', { method: 'POST', body: JSON.stringify({ text: chatText }) });
+      await api(`/api/matches/${selectedMatchId}/chat`, { method: 'POST', body: JSON.stringify({ text: chatText }) });
       setChatText('');
       setChatMessage('Message sent');
     } catch (err) {
@@ -252,9 +261,9 @@ export default function App() {
     setPredictionMessage('');
     try {
       const over = match?.nextOver || Math.floor((match?.legalBalls || 0) / 6) + 1;
-      await api('/api/matches/demo/predictions', { method: 'POST', body: JSON.stringify({ innings: match?.innings || 1, over, bucket }) });
+      await api(`/api/matches/${selectedMatchId}/predictions`, { method: 'POST', body: JSON.stringify({ innings: match?.innings || 1, over, bucket }) });
       setPredictionMessage(`Prediction locked: ${bucket} runs`);
-      api('/api/matches/demo/leaderboard').then(setLeaderboard);
+      api(`/api/matches/${selectedMatchId}/leaderboard`).then(setLeaderboard);
     } catch (err) {
       setPredictionMessage(err.message);
     }
@@ -264,12 +273,12 @@ export default function App() {
     setQuizAnswer(answer);
     setQuizMessage('');
     try {
-      const data = await api('/api/matches/demo/quizzes/answer', {
+      const data = await api(`/api/matches/${selectedMatchId}/quizzes/answer`, {
         method: 'POST',
         body: JSON.stringify({ quizId: quiz.quizId, answer }),
       });
       setQuizMessage(data.correct ? `Correct! +${data.points} points` : `Not this time. Correct answer: ${data.correctAnswer}`);
-      api('/api/matches/demo/leaderboard').then((rows) => setLeaderboard(Array.isArray(rows) ? rows : []));
+      api(`/api/matches/${selectedMatchId}/leaderboard`).then((rows) => setLeaderboard(Array.isArray(rows) ? rows : []));
     } catch (err) {
       setQuizMessage(err.message);
     }
@@ -279,7 +288,7 @@ export default function App() {
     event.preventDefault();
     setAnswer('');
     try {
-      const data = await api('/api/matches/demo/ask', { method: 'POST', body: JSON.stringify({ question }) });
+      const data = await api(`/api/matches/${selectedMatchId}/ask`, { method: 'POST', body: JSON.stringify({ question }) });
       setAnswer(data.answer);
     } catch (err) {
       setAnswer(err.message);
@@ -289,7 +298,7 @@ export default function App() {
     setScorecardLoading(true);
     setScorecardError('');
     try {
-      const data = await api('/api/matches/demo/scorecard');
+      const data = await api(`/api/matches/${selectedMatchId}/scorecard`);
       setMatch((current) => ({
         ...(current || {}),
         inningsCards: Array.isArray(data.inningsCards) ? data.inningsCards : [],
@@ -299,6 +308,14 @@ export default function App() {
     } finally {
       setScorecardLoading(false);
     }
+  };
+  const selectMatch = (matchId) => {
+    lastSeq.current = 0;
+    setSelectedMatchId(matchId);
+    setBalls([]);
+    if (matchId !== 'demo') setQuiz(null);
+    setMatchTab('live');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const overs = match?.overs || '0.0';
@@ -319,7 +336,7 @@ export default function App() {
         <a className="logo" href="/" aria-label="Krikbuzz Live home"><span className="logo-ball">K</span><span>Krikbuzz <b>LIVE</b></span></a>
         <nav aria-label="Main navigation">
           <button className={matchTab === 'live' ? 'nav-active' : ''} onClick={() => setMatchTab('live')}>Live</button>
-          <button className={matchTab === 'scorecard' ? 'nav-active' : ''} onClick={() => { setMatchTab('scorecard'); loadScorecard(); }}>Matches</button>
+          <button className={matchTab === 'matches' ? 'nav-active' : ''} onClick={() => setMatchTab('matches')}>Matches</button>
           <button className={matchTab === 'series' ? 'nav-active' : ''} onClick={() => setMatchTab('series')}>News</button>
         </nav>
         {user ? (
@@ -346,6 +363,7 @@ export default function App() {
             <div className="match-tabs" role="tablist" aria-label="Match information">
               {[
                 ['live', 'Live'],
+                ['matches', 'Matches'],
                 ['scorecard', 'Scorecard'],
                 ['squads', 'Playing XI'],
                 ['series', 'Series'],
@@ -368,6 +386,29 @@ export default function App() {
                 </button>
               ))}
             </div>
+            {matchTab === 'matches' && (
+              <div id="match-tab-panel" className="detail-card match-browser" role="tabpanel" aria-labelledby="match-tab-matches">
+                <div className="section-heading"><h2>Matches</h2><span>Live · Upcoming · Completed</span></div>
+                {matchesLoading && <p className="empty-message" role="status">Loading matches…</p>}
+                <div className="match-status-grid">
+                  {['live', 'upcoming', 'completed'].map((status) => (
+                    <section className="match-status-section" key={status}>
+                      <h3>{status === 'live' ? 'Live now' : status === 'upcoming' ? 'Upcoming' : 'Completed'}</h3>
+                      {(matches || []).filter((item) => item.status === status).map((item) => (
+                        <button className={`match-list-card ${selectedMatchId === item.id ? 'selected' : ''}`} type="button" key={item.id} onClick={() => selectMatch(item.id)}>
+                          <div className="match-list-meta"><span className={`status-dot ${status}`}>{status}</span><small>{item.tournament || 'T20 Match'}</small></div>
+                          <strong>{item.teamA} <span>vs</span> {item.teamB}</strong>
+                          {status === 'live' && <p>{item.score}/{item.wickets} · {item.overs} overs · RR {item.runRate}</p>}
+                          {status === 'completed' && <p>{item.result || `${item.score}/${item.wickets} · ${item.overs} overs`}</p>}
+                          {status === 'upcoming' && <p>{item.venue || 'Venue to be announced'} · {item.startTime ? new Date(item.startTime).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : 'Date to be announced'}</p>}
+                        </button>
+                      ))}
+                      {!(matches || []).some((item) => item.status === status) && <p className="empty-message">No {status} matches.</p>}
+                    </section>
+                  ))}
+                </div>
+              </div>
+            )}
             {matchTab === 'live' && (
               <div id="match-tab-panel" role="tabpanel" aria-labelledby="match-tab-live">
             <div className="scorecard">
@@ -507,14 +548,14 @@ export default function App() {
           </section>
 
           <aside className="side-column">
-            <section className="prediction-card">
+            {match.status === 'live' && <section className="prediction-card">
               <div className="prediction-title"><div><span className="eyebrow">NEXT OVER</span><h2>Predict the runs</h2></div><span className="lock">🔒</span></div>
               <p>How many runs in over {match.nextOver || Math.floor((match.legalBalls || 0) / 6) + 1}?</p>
               <div className="prediction-options">
                 {['0-5', '6-10', '11+'].map((bucket) => <button key={bucket} onClick={() => predict(bucket)}>{bucket}<span>runs</span></button>)}
               </div>
               {predictionMessage && <p className="prediction-message" role="status">{predictionMessage}</p>}
-            </section>
+            </section>}
 
             <section className="leaderboard-card">
               <div className="section-heading"><h2>Leaderboard</h2><span>Top 5</span></div>
@@ -524,7 +565,7 @@ export default function App() {
               </div>
             </section>
 
-            <section className="quiz-card">
+            {match.status === 'live' && <section className="quiz-card">
               <div className="section-heading"><h2>Fan quiz</h2><span>+5 pts</span></div>
               {quiz ? (
                 <div className="quiz-body">
@@ -545,7 +586,7 @@ export default function App() {
                   {quizMessage && <p className="quiz-message" role="status">{quizMessage}</p>}
                 </div>
               ) : <p className="empty-message">Loading quiz…</p>}
-            </section>
+            </section>}
 
             <section className="ask-card">
               <div className="section-heading"><h2><span className="spark">✦</span> Ask the match</h2></div>
@@ -574,9 +615,9 @@ export default function App() {
       {authMode && <AuthModal mode={authMode} setMode={setAuthMode} onClose={() => setAuthMode(null)} onAuth={handleAuth} />}
       <nav className="mobile-bottom-nav" aria-label="Mobile navigation">
         <button className={matchTab === 'live' ? 'active' : ''} onClick={() => setMatchTab('live')}><span>●</span>Live</button>
+        <button className={matchTab === 'matches' ? 'active' : ''} onClick={() => setMatchTab('matches')}><span>≡</span>Matches</button>
         <button className={matchTab === 'scorecard' ? 'active' : ''} onClick={() => { setMatchTab('scorecard'); loadScorecard(); }}><span>▦</span>Scorecard</button>
         <button className={matchTab === 'squads' ? 'active' : ''} onClick={() => setMatchTab('squads')}><span>◎</span>Squads</button>
-        <button className={matchTab === 'series' ? 'active' : ''} onClick={() => setMatchTab('series')}><span>♜</span>Series</button>
       </nav>
     </div>
   );

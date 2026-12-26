@@ -3,7 +3,7 @@ import { connectDatabase } from './db.js';
 import { seedAdmin } from './seedAdmin.js';
 import { createServer } from 'node:http';
 import { WebSocketServer, WebSocket } from 'ws';
-import { ensureDemoMatch, deliverBall } from './services/matchService.js';
+import { ensureDemoMatch, ensureFixtureMatches, deliverBall } from './services/matchService.js';
 import Ball from './models/Ball.js';
 import { setFanoutHandler } from './routes/matches.js';
 
@@ -14,6 +14,7 @@ async function start() {
     await connectDatabase();
     await seedAdmin();
     await ensureDemoMatch();
+    await ensureFixtureMatches();
     const server = createServer(app);
     const wss = new WebSocketServer({ server, path: '/ws' });
     const fanCountByMatch = new Map();

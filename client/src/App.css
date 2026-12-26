@@ -1,6 +1,7 @@
 :root { --navy:#101a32; --blue:#1b6fd8; --red:#ff4d55; --border:#e6e9ef; --muted:#738097; }
 .app-shell { min-height:100vh; background:#f4f6f9; }
 .mobile-bottom-nav { display:none; }
+.match-browser { padding-bottom:14px }.match-status-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;padding:14px}.match-status-section h3{margin:0 0 8px;color:var(--navy);font-size:13px;text-transform:capitalize}.match-list-card{width:100%;text-align:left;border:1px solid var(--border);border-radius:9px;background:#fff;padding:12px;margin:0 0 8px;color:var(--navy)}.match-list-card:hover,.match-list-card.selected{border-color:#3975ca;box-shadow:0 5px 14px rgba(57,117,202,.12)}.match-list-card strong{display:block;font-size:14px;margin:7px 0}.match-list-card strong span{color:#929bab;font-size:11px}.match-list-card p{margin:0;color:#69758a;font-size:11px}.match-list-meta{display:flex;justify-content:space-between;gap:8px}.match-list-meta small{color:#929bab;font-size:9px}.status-dot{font-size:9px;text-transform:uppercase;font-weight:900}.status-dot.live{color:#e63d48}.status-dot.upcoming{color:#3975ca}.status-dot.completed{color:#24825a}
 .ball-effect { position:fixed; inset:0; z-index:80; display:grid; place-items:center; pointer-events:none; overflow:hidden; }
 .ball-effect-ring { width:190px;height:190px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;color:white;text-align:center;box-shadow:0 18px 55px rgba(0,0,0,.28);animation:effect-pop 1.8s ease both; }
 .ball-effect-ring span { font-size:36px;font-weight:1000;letter-spacing:1px; }.ball-effect-ring small { max-width:150px;margin-top:6px;font-size:12px;font-weight:800; }
@@ -144,6 +145,7 @@
 .form-success { color:#24825a; background:#edf9f3; border-radius:7px; padding:10px; font-size:12px; }
 @keyframes pulse { 50% { opacity:.35; } }
 @media (max-width:900px) {
+  .match-status-grid { grid-template-columns:1fr; }
   .topbar { padding:0 16px; gap:14px; }.topbar nav { display:none; }.match-layout { grid-template-columns:1fr; }.side-column { display:grid; grid-template-columns:1fr 1fr; }.chat-card { grid-column:1/-1; }.teams { grid-template-columns:1fr 130px 1fr; padding:15px; }.team-badge { width:44px;height:44px; }.score strong { font-size:32px; }
 }
 @media (max-width:600px) {
