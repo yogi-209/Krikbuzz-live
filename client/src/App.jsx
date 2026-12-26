@@ -122,6 +122,9 @@ export default function App() {
   const [chatMessage, setChatMessage] = useState('');
   const [fanCount, setFanCount] = useState(0);
   const [socketStatus, setSocketStatus] = useState('connecting');
+  const [isListening, setIsListening] = useState(false);
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const recognitionRef = useRef(null);
   const lastSeq = useRef(0);
 
   const refresh = useCallback(async () => {
@@ -225,6 +228,34 @@ export default function App() {
   }, [refresh]);
 
   useEffect(() => {
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) return;
+    const recognition = new SpeechRecognition();
+    recognition.lang = 'en-IN';
+    recognition.interimResults = true;
+    recognition.continuous = false;
+    recognitionRef.current = recognition;
+
+    recognition.onresult = (event) => {
+      let transcript = '';
+      for (let index = event.resultIndex; index < event.results.length; index += 1) {
+        transcript += event.results[index][0].transcript;
+      }
+      setQuestion(transcript.trim());
+      if (event.results[event.results.length - 1]?.isFinal) {
+        setIsListening(false);
+      }
+    };
+    recognition.onerror = () => setIsListening(false);
+    recognition.onend = () => setIsListening(false);
+
+    return () => {
+      recognition.abort();
+      window.speechSynthesis?.cancel();
+    };
+  }, []);
+
+  useEffect(() => {
     const interval = setInterval(() => {
       if (selectedMatchId !== 'demo') return;
       api('/api/matches/demo/quizzes')
@@ -283,6 +314,44 @@ export default function App() {
       setQuizMessage(err.message);
     }
   };
+  const toggleListening = () => {
+    if (!recognitionRef.current) {
+      setAnswer('Voice input is not supported in this browser. Please type your question.');
+      return;
+    }
+    if (isListening) {
+      recognitionRef.current.stop();
+      setIsListening(false);
+      return;
+    }
+    try {
+      window.speechSynthesis?.cancel();
+      setIsListening(true);
+      recognitionRef.current.start();
+    } catch {
+      setIsListening(false);
+      setAnswer('Microphone is unavailable. Please allow microphone access or type your question.');
+    }
+  };
+  const toggleSpeaking = () => {
+    if (!('speechSynthesis' in window)) {
+      setAnswer('Voice playback is not supported in this browser.');
+      return;
+    }
+    if (isSpeaking) {
+      window.speechSynthesis.cancel();
+      setIsSpeaking(false);
+      return;
+    }
+    if (!answer) return;
+    const utterance = new SpeechSynthesisUtterance(answer);
+    utterance.lang = 'en-IN';
+    utterance.rate = 1;
+    utterance.onstart = () => setIsSpeaking(true);
+    utterance.onend = () => setIsSpeaking(false);
+    utterance.onerror = () => setIsSpeaking(false);
+    window.speechSynthesis.speak(utterance);
+  };
   const ask = async (event) => {
     event.preventEvent?.();
     event.preventDefault();
@@ -290,6 +359,16 @@ export default function App() {
     try {
       const data = await api(`/api/matches/${selectedMatchId}/ask`, { method: 'POST', body: JSON.stringify({ question }) });
       setAnswer(data.answer);
+      if ('speechSynthesis' in window && data.answer) {
+        window.speechSynthesis.cancel();
+        const utterance = new SpeechSynthesisUtterance(data.answer);
+        utterance.lang = 'en-IN';
+        utterance.rate = 1;
+        utterance.onstart = () => setIsSpeaking(true);
+        utterance.onend = () => setIsSpeaking(false);
+        utterance.onerror = () => setIsSpeaking(false);
+        window.speechSynthesis.speak(utterance);
+      }
     } catch (err) {
       setAnswer(err.message);
     }
@@ -592,9 +671,25 @@ export default function App() {
               <div className="section-heading"><h2><span className="spark">✦</span> Ask the match</h2></div>
               <form onSubmit={ask}>
                 <input value={question} onChange={(e) => setQuestion(e.target.value)} placeholder="Ask about the score or top scorer" aria-label="Ask about the match" />
+                <button
+                  type="button"
+                  className={`voice-mic ${isListening ? 'listening' : ''}`}
+                  onClick={toggleListening}
+                  aria-label={isListening ? 'Stop voice input' : 'Start voice input'}
+                  title={isListening ? 'Stop listening' : 'Ask by voice'}
+                >
+                  {isListening ? '■' : '🎙'}
+                </button>
                 <button type="submit" aria-label="Ask">→</button>
               </form>
-              {answer && <p className="ask-answer" role="status">{answer}</p>}
+              {answer && (
+                <div className="ask-answer-wrap">
+                  <p className="ask-answer" role="status">{answer}</p>
+                  <button type="button" className="voice-play" onClick={toggleSpeaking} aria-label={isSpeaking ? 'Stop voice playback' : 'Read answer aloud'}>
+                    {isSpeaking ? '◼ Stop' : '🔊 Listen'}
+                  </button>
+                </div>
+              )}
             </section>
           </aside>
 
